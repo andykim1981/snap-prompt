@@ -182,8 +182,31 @@ async function generateWithTimeout(
   }
 }
 
+function sanitizeSecret(raw?: string): string {
+  const trimmed = raw?.trim() ?? '';
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function extractErrorDetail(error: unknown): string {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : '';
+  // Redact any accidental API key fragment
+  const redacted = raw.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]');
+  return redacted.replace(/\s+/g, ' ').trim().slice(0, 180);
+}
+
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const apiKey = context.env.GEMINI_API_KEY?.trim();
+  const apiKey = sanitizeSecret(context.env.GEMINI_API_KEY);
   if (!apiKey) {
     return jsonResponse(
       { error: 'SERVER_CONFIG_ERROR', message: '서버에 GEMINI_API_KEY 환경변수가 설정되지 않았습니다.' },
@@ -191,7 +214,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     );
   }
 
-  const expectedPin = context.env.APP_PIN?.trim() ?? '';
+  const expectedPin = sanitizeSecret(context.env.APP_PIN);
   if (expectedPin.length > 0) {
     const providedPin = context.request.headers.get('x-app-pin')?.trim() ?? '';
     if (!providedPin) {
@@ -271,21 +294,56 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   const status = extractHttpStatus(lastError);
+  const detail = extractErrorDetail(lastError);
+  console.error('[api/convert] failed', { status, model, detail });
+
   if (status === 429) {
     return jsonResponse(
-      { error: 'RATE_LIMITED', message: '요청이 일시적으로 많습니다. 잠시 후 다시 시도해 주세요.' },
+      { error: 'RATE_LIMITED', message: '요청 한도 초과(429)입니다. 잠시 후 다시 시도해 주세요.' },
       429,
     );
   }
   if (status === 503) {
     return jsonResponse(
-      { error: 'SERVICE_UNAVAILABLE', message: '모델 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.' },
+      { error: 'SERVICE_UNAVAILABLE', message: '모델 응답이 지연되고 있습니다(503). 잠시 후 다시 시도해 주세요.' },
       503,
+    );
+  }
+  if (status === 400 || /API_KEY_INVALID|API key not valid/i.test(detail)) {
+    return jsonResponse(
+      {
+        error: 'INVALID_API_KEY_OR_REQUEST',
+        message: `요청이 거부되었습니다(400). GEMINI_API_KEY 값 또는 이미지 형식을 확인해 주세요. (${detail || 'BAD_REQUEST'})`,
+      },
+      400,
+    );
+  }
+  if (status === 403 || /PERMISSION_DENIED/i.test(detail)) {
+    return jsonResponse(
+      {
+        error: 'PERMISSION_DENIED',
+        message: `Gemini API 권한 오류입니다(403). API 키 활성화 상태와 결제/지역 설정을 확인해 주세요. (${detail || 'FORBIDDEN'})`,
+      },
+      403,
+    );
+  }
+  if (status === 404 || /NOT_FOUND|is not found/i.test(detail)) {
+    return jsonResponse(
+      {
+        error: 'MODEL_NOT_FOUND',
+        message: `모델(${model})을 찾을 수 없습니다(404). GEMINI_MODEL 환경변수를 확인해 주세요.`,
+      },
+      404,
     );
   }
 
   return jsonResponse(
-    { error: 'CONVERSION_FAILED', message: '이미지 변환 중 오류가 발생했습니다. 다시 시도해 주세요.' },
+    {
+      error: 'CONVERSION_FAILED',
+      message: detail
+        ? `이미지 변환 오류(${status ?? '502'}): ${detail}`
+        : '이미지 변환 중 오류가 발생했습니다. 다시 시도해 주세요.',
+    },
     502,
   );
 };
