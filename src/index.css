@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg-base: #000000;
+  --color-bg-surface: #111111;
+  --color-bg-elevated: #1a1a1a;
+  --color-border-subtle: #222222;
+  --color-border-strong: #333333;
+  --color-text-primary: #f4f5f7;
+  --color-text-secondary: #a1a6b0;
+  --color-text-muted: #858c98;
+  --color-accent: #ff9933;
+  --color-accent-hover: #ffaa52;
+  --color-accent-fg: #0a0a0b;
+  --color-danger: #f87171;
+  --color-success: #4ade80;
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: dark;
+  background-color: #000000;
+  color: #f4f5f7;
+  font-family: var(--font-sans);
+}
+
+html,
+body {
+  min-height: 100dvh;
+  background-color: #000000;
+  overscroll-behavior-y: contain;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native disclosure marker reset */
+details > summary {
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
