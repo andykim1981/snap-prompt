@@ -1,5 +1,3 @@
-export type ConvertMode = 'img-to-prompt' | 'callcenter-manual';
-
 export interface PreparedImage {
   id: string;
   name: string;
@@ -14,7 +12,6 @@ export interface PreparedImage {
 export interface ConvertSuccessResponse {
   text: string;
   model: string;
-  mode: ConvertMode;
 }
 
 export interface ConvertErrorResponse {

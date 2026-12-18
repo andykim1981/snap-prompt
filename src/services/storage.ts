@@ -1,7 +1,6 @@
 const KEYS = {
   PIN: 'snap_prompt_app_pin',
   AUTO_CONVERT: 'snap_prompt_auto_convert_on_share',
-  MODE: 'snap_prompt_last_mode',
 } as const;
 
 export const storageService = {

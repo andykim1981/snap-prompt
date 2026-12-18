@@ -3,7 +3,6 @@ import { ActionDock } from '@/components/ActionDock';
 import { ExtraPromptDisclosure } from '@/components/ExtraPromptDisclosure';
 import { HeaderBar } from '@/components/HeaderBar';
 import { ImageTray } from '@/components/ImageTray';
-import { ModeTabs } from '@/components/ModeTabs';
 import { PinSheet } from '@/components/PinSheet';
 import { ResultPanel } from '@/components/ResultPanel';
 import { ToastBanner } from '@/components/ToastBanner';
@@ -16,12 +15,7 @@ import {
   shareTargetService,
   storageService,
 } from '@/services';
-import type { ConvertMode, PreparedImage, ToastMessage, ToastTone } from '@/types';
-
-function loadInitialMode(): ConvertMode {
-  const saved = storageService.get(storageService.KEYS.MODE);
-  return saved === 'callcenter-manual' ? 'callcenter-manual' : 'img-to-prompt';
-}
+import type { PreparedImage, ToastMessage, ToastTone } from '@/types';
 
 function loadInitialAutoConvert(): boolean {
   const saved = storageService.get(storageService.KEYS.AUTO_CONVERT);
@@ -30,7 +24,6 @@ function loadInitialAutoConvert(): boolean {
 }
 
 export function App() {
-  const [mode, setMode] = useState<ConvertMode>(loadInitialMode);
   const [autoConvertOnShare, setAutoConvertOnShare] = useState<boolean>(loadInitialAutoConvert);
   const [pin, setPin] = useState<string>(() => storageService.get(storageService.KEYS.PIN) ?? '');
 
@@ -55,13 +48,12 @@ export function App() {
   const pendingRetryRef = useRef<boolean>(false);
 
   const latestRef = useRef({
-    mode,
     autoConvertOnShare,
     pin,
     images,
     extraPrompt,
   });
-  latestRef.current = { mode, autoConvertOnShare, pin, images, extraPrompt };
+  latestRef.current = { autoConvertOnShare, pin, images, extraPrompt };
 
   const showToast = useCallback((text: string, tone: ToastTone = 'default') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -80,10 +72,9 @@ export function App() {
   }, []);
 
   const runConvert = useCallback(
-    async (override?: { images?: PreparedImage[]; pin?: string; mode?: ConvertMode }) => {
+    async (override?: { images?: PreparedImage[]; pin?: string }) => {
       const targetImages = override?.images ?? latestRef.current.images;
       const targetPin = override?.pin ?? latestRef.current.pin;
-      const targetMode = override?.mode ?? latestRef.current.mode;
       const targetExtra = latestRef.current.extraPrompt;
 
       if (targetImages.length === 0) {
@@ -102,7 +93,6 @@ export function App() {
 
       try {
         const response = await convertApiService.convert({
-          mode: targetMode,
           images: targetImages,
           extraPrompt: targetExtra,
           pin: targetPin,
@@ -276,13 +266,6 @@ export function App() {
     };
   }, []);
 
-  const handleModeChange = (nextMode: ConvertMode) => {
-    if (nextMode === mode) return;
-    setMode(nextMode);
-    storageService.set(storageService.KEYS.MODE, nextMode);
-    hapticsService.tap();
-  };
-
   const handleToggleAutoConvert = () => {
     const next = !autoConvertOnShare;
     setAutoConvertOnShare(next);
@@ -360,8 +343,6 @@ export function App() {
       />
 
       <main className="mx-auto flex w-full max-w-[520px] flex-1 flex-col gap-3 px-4 pb-[calc(92px+env(safe-area-inset-bottom))] pt-3">
-        <ModeTabs mode={mode} onChange={handleModeChange} disabled={isConverting} />
-
         <ImageTray
           images={images}
           maxImages={mediaService.MAX_IMAGES}
@@ -378,7 +359,6 @@ export function App() {
         />
 
         <ResultPanel
-          mode={mode}
           result={result}
           modelUsed={modelUsed}
           autoCopied={autoCopied}

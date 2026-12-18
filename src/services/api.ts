@@ -1,4 +1,4 @@
-import type { ConvertErrorResponse, ConvertMode, ConvertSuccessResponse, PreparedImage } from '@/types';
+import type { ConvertErrorResponse, ConvertSuccessResponse, PreparedImage } from '@/types';
 
 export class ConvertApiError extends Error {
   readonly code: string;
@@ -14,7 +14,6 @@ export class ConvertApiError extends Error {
 
 export const convertApiService = {
   async convert(params: {
-    mode: ConvertMode;
     images: PreparedImage[];
     extraPrompt?: string;
     pin?: string | null;
@@ -34,7 +33,6 @@ export const convertApiService = {
       headers,
       signal: params.signal,
       body: JSON.stringify({
-        mode: params.mode,
         images: params.images.map((img) => ({
           mimeType: img.mimeType,
           data: img.data,

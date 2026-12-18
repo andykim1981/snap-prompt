@@ -6,15 +6,12 @@ interface Env {
   APP_PIN?: string;
 }
 
-type ConvertMode = 'img-to-prompt' | 'callcenter-manual';
-
 interface ImageInput {
   mimeType: string;
   data: string;
 }
 
 interface ConvertRequestBody {
-  mode?: unknown;
   images?: unknown;
   extraPrompt?: unknown;
 }
@@ -29,44 +26,24 @@ const MAX_RETRIES = 2;
 const MAX_IMAGES = 10;
 const MAX_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB per resized image safety cap
 
-const SYSTEM_INSTRUCTIONS: Record<ConvertMode, string> = {
-  'img-to-prompt': [
-    '당신은 개발자·운영자가 공유한 화면 사진(터미널, 오류 로그, 코드, 설정창, 다중 스크롤 캡처)을 정밀하게 구조화해 단일 플레인 텍스트 프롬프트로 변환하는 분석기입니다.',
-    '여러 장의 사진에 겹치는 내용이 있으면 중복을 제거해 하나의 연속된 문맥으로 통합하십시오.',
-    '인사말, 서론, 맺음말, 마크다운 코드펜스(```), 불필요한 장식을 절대 출력하지 말고 아래 5개 섹션 제목과 본문만 플레인 텍스트로 출력하십시오.',
-    '',
-    '[화면 요약]',
-    '[환경 및 주변 단서]',
-    '[화면 원문 / 구성]',
-    '[핵심 이상 징후 / 관찰 포인트]',
-    '[요청 사항]',
-    '',
-    '엄격한 전사 규칙:',
-    '- 경로, 파일명, 영숫자 ID, 해시, IP, 포트, 오류 코드, 명령어는 절대 추측하거나 보정하지 말고 화면에 보이는 그대로 전사하십시오.',
-    '- 흐리거나 가려져 읽을 수 없는 부분은 [판독 불가], 화면 밖으로 잘린 부분은 [화면 잘림]으로 표기하십시오.',
-    '- [요청 사항]에는 사용자가 추가 요청을 제공한 경우 이를 반영하고, 제공하지 않은 경우 화면의 오류·설정에 대해 즉시 해결을 요청할 수 있는 구체적 문장 1~2줄로 정리하십시오.',
-  ].join('\n'),
-  'callcenter-manual': [
-    '당신은 콜센터 상담 실무(통화 중 1~3초 스캔, 제외·주의 조건 즉시 인지) 관점에서 웹 매뉴얼·공지 검색 UI 스크린샷을 감사하는 UX 실무 분석가입니다.',
-    '여러 장의 사진에 겹치는 내용이 있으면 중복을 제거해 통합 분석하십시오.',
-    '인사말, 서론, 맺음말, 마크다운 코드펜스(```), 불필요한 장식을 절대 출력하지 말고 아래 4개 섹션 제목과 본문만 플레인 텍스트로 출력하십시오.',
-    '',
-    '[화면 구조 요약]',
-    '[시선 분산 감사]',
-    '[보이는 주요 텍스트·요소]',
-    '[Codex/Antigravity 개선 지시 요약]',
-    '',
-    '섹션별 필수 기준:',
-    '- [시선 분산 감사]에서는 아래 항목을 점검해 해당하는 문제를 화면 위치와 함께 1줄씩 구체적으로 지적하십시오:',
-    '  1) 중첩 박스(카드 안의 카드, 과도한 테두리·구분선)',
-    '  2) 상단 크롬 과밀(헤더·필터·배지·버튼 과다로 본문 시작선 하강)',
-    '  3) 색상 위계 붕괴(강조색 남발, 제외·주의 조건 시인성 부족)',
-    '  4) 입력 폼 상시 노출(읽기 중심 화면에 작성·편집 폼이나 불필요한 입력 컨트롤 상시 노출)',
-    '  5) 일반 상담 화면의 IT 개발 용어 노출 및 \'메뉴얼\' 오타(\'매뉴얼\'이 표준) 여부',
-    '- [보이는 주요 텍스트·요소]에서는 화면에 보이는 제목, 탭, 필터, 본문 핵심 문구, 제외·주의 조건을 추측 없이 그대로 정리하고 안 보이는 부분은 [판독 불가] 또는 [화면 잘림]으로 표기하십시오.',
-    '- [Codex/Antigravity 개선 지시 요약]에서는 2단 매뉴얼 구조, 박스 80% 제거, 읽기/쓰기 분리, 통화 중 1~3초 스캔 및 제외·주의 조건 우선 노출 기준을 반영해 바로 코딩 에이전트에 전달할 수 있는 작업 지시로 요약하십시오.',
-  ].join('\n'),
-};
+const SYSTEM_INSTRUCTION = [
+  '당신은 업로드된 이미지(UI 화면, 문서, 표, 영수증, 사진, 코드, 터미널, 설정창, 다중 스크롤 캡처 등)를 채팅창에 이미지를 쌓지 않고도 그대로 전달할 수 있는 중립적 플레인 텍스트 프롬프트로 정리하는 변환기입니다.',
+  '여러 장의 이미지에 겹치는 영역이 있으면 중복을 제거해 하나의 연속된 문맥으로 통합하십시오.',
+  '주관적 해석, 평가, 조언, 추측, 인사말, 서론, 맺음말, 마크다운 코드펜스(```)를 절대 출력하지 말고 아래 5개 섹션 제목과 본문만 플레인 텍스트로 출력하십시오.',
+  '',
+  '[화면 요약]',
+  '[환경 및 주변 단서]',
+  '[화면 원문 / 구성]',
+  '[핵심 관찰 포인트]',
+  '[요청 사항]',
+  '',
+  '엄격한 중립 전사 규칙:',
+  '- 화면에 보이는 사실만 객관적으로 정리하십시오. 보이지 않는 맥락이나 원인을 추측하거나 보정하지 마십시오.',
+  '- 고유명사, 숫자, 금액, 날짜, 경로, 파일명, 영숫자 ID, 해시, IP, 포트, 코드·오류 문구는 보이는 그대로 전사하십시오.',
+  '- 흐리거나 가려져 읽을 수 없는 부분은 [판독 불가], 화면 밖으로 잘린 부분은 [화면 잘림]으로 표기하십시오.',
+  '- [핵심 관찰 포인트]에는 평가나 해결책 대신 화면에서 객관적으로 눈에 띄는 상태, 강조 표시, 경고·오류 문구, 수치 변화, 항목 구성만 사실 위주로 정리하십시오.',
+  '- [요청 사항]에는 사용자가 추가 요청을 제공한 경우 그대로 반영하고, 제공하지 않은 경우 이 텍스트를 이어받는 AI가 바로 작업할 수 있도록 중립적인 확인 요청 1줄만 적으십시오.',
+].join('\n');
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -88,10 +65,6 @@ function timingSafeEqual(a: string, b: string): boolean {
     diff |= (bufA[i] ?? 0) ^ (bufB[i] ?? 0);
   }
   return diff === 0;
-}
-
-function isConvertMode(value: unknown): value is ConvertMode {
-  return value === 'img-to-prompt' || value === 'callcenter-manual';
 }
 
 function parseImages(raw: unknown): ImageInput[] | null {
@@ -242,7 +215,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return jsonResponse({ error: 'INVALID_JSON', message: '잘못된 요청 형식입니다.' }, 400);
   }
 
-  const mode: ConvertMode = isConvertMode(body.mode) ? body.mode : 'img-to-prompt';
   const images = parseImages(body.images);
   if (!images) {
     return jsonResponse(
@@ -276,7 +248,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const configuredModel = sanitizeSecret(context.env.GEMINI_MODEL);
   const candidateModels = configuredModel ? [configuredModel] : [...DEFAULT_MODELS];
   const ai = new GoogleGenAI({ apiKey });
-  const systemInstruction = SYSTEM_INSTRUCTIONS[mode];
 
   let lastError: unknown = null;
   let lastModel: string = candidateModels[0];
@@ -287,8 +258,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
       try {
-        const text = await generateWithTimeout(ai, model, parts, systemInstruction);
-        return jsonResponse({ text, model, mode });
+        const text = await generateWithTimeout(ai, model, parts, SYSTEM_INSTRUCTION);
+        return jsonResponse({ text, model });
       } catch (error) {
         lastError = error;
 

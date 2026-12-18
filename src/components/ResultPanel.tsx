@@ -1,8 +1,6 @@
 import { AlertCircle, Check, Loader2, RotateCw } from 'lucide-react';
-import type { ConvertMode } from '@/types';
 
 interface ResultPanelProps {
-  mode: ConvertMode;
   result: string;
   modelUsed: string | null;
   autoCopied: boolean | null;
@@ -13,7 +11,6 @@ interface ResultPanelProps {
 }
 
 export function ResultPanel({
-  mode,
   result,
   modelUsed,
   autoCopied,
@@ -70,14 +67,11 @@ export function ResultPanel({
   }
 
   if (!result) {
-    const emptyGuide =
-      mode === 'img-to-prompt'
-        ? '터미널, 오류 로그, 코드, 설정 화면을 올리면 5개 섹션의 플레인 텍스트 프롬프트로 정리합니다.'
-        : '콜센터 매뉴얼·공지 검색 화면을 올리면 1~3초 스캔 기준으로 시선 분산 요소와 개선 지시를 정리합니다.';
-
     return (
       <section className="rounded-2xl border border-border-subtle bg-bg-surface p-4">
-        <p className="text-[14px] leading-relaxed text-text-secondary">{emptyGuide}</p>
+        <p className="text-[14px] leading-relaxed text-text-secondary">
+          화면, 문서, 표, 영수증, 코드, 사진 등 어떤 이미지든 올리면 보이는 사실만 5개 섹션의 중립 플레인 텍스트 프롬프트로 정리합니다.
+        </p>
       </section>
     );
   }

@@ -35,7 +35,7 @@ export function ExtraPromptDisclosure({
             disabled={disabled}
             maxLength={500}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="예: 원인 후보 2개와 바로 실행할 수정 명령만 정리"
+            placeholder="예: 표 항목과 금액만 빠짐없이 정리"
             aria-label="추가 요청 1줄"
             className="min-h-11 w-full rounded-[10px] border border-border-subtle bg-bg-base pl-3 pr-10 text-base text-text-primary placeholder:text-text-muted transition-colors duration-150 focus:border-accent focus:outline-none disabled:opacity-50"
           />
