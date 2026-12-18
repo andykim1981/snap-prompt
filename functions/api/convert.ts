@@ -1,4 +1,4 @@
-import { GoogleGenAI, type Part } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, type Part } from '@google/genai';
 
 interface Env {
   GEMINI_API_KEY?: string;
@@ -20,8 +20,8 @@ interface ConvertRequestBody {
 }
 
 const DEFAULT_MODELS = [
-  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
   'gemini-3.1-flash-lite',
 ] as const;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -160,6 +160,8 @@ async function generateWithTimeout(
     }, REQUEST_TIMEOUT_MS);
   });
 
+  const supportsThinkingLevel = /^gemini-(3|4)/i.test(model);
+
   try {
     const response = await Promise.race([
       ai.models.generateContent({
@@ -168,6 +170,10 @@ async function generateWithTimeout(
         config: {
           systemInstruction,
           temperature: 0.1,
+          maxOutputTokens: 2048,
+          ...(supportsThinkingLevel
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+            : {}),
           abortSignal: controller.signal,
         },
       }),
