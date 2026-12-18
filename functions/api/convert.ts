@@ -19,7 +19,11 @@ interface ConvertRequestBody {
   extraPrompt?: unknown;
 }
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+] as const;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_RETRIES = 2;
 const MAX_IMAGES = 10;
@@ -263,39 +267,57 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     },
   ];
 
-  const model = context.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+  const configuredModel = sanitizeSecret(context.env.GEMINI_MODEL);
+  const candidateModels = configuredModel ? [configuredModel] : [...DEFAULT_MODELS];
   const ai = new GoogleGenAI({ apiKey });
   const systemInstruction = SYSTEM_INSTRUCTIONS[mode];
 
   let lastError: unknown = null;
+  let lastModel: string = candidateModels[0];
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-    try {
-      const text = await generateWithTimeout(ai, model, parts, systemInstruction);
-      return jsonResponse({ text, model, mode });
-    } catch (error) {
-      lastError = error;
+  for (const model of candidateModels) {
+    lastModel = model;
+    let modelNotFound = false;
 
-      if (error instanceof Error && error.message === 'REQUEST_TIMEOUT') {
-        return jsonResponse(
-          { error: 'TIMEOUT', message: '변환 시간이 30초를 초과했습니다. 잠시 후 다시 시도해 주세요.' },
-          504,
-        );
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+      try {
+        const text = await generateWithTimeout(ai, model, parts, systemInstruction);
+        return jsonResponse({ text, model, mode });
+      } catch (error) {
+        lastError = error;
+
+        if (error instanceof Error && error.message === 'REQUEST_TIMEOUT') {
+          return jsonResponse(
+            { error: 'TIMEOUT', message: '변환 시간이 30초를 초과했습니다. 잠시 후 다시 시도해 주세요.' },
+            504,
+          );
+        }
+
+        const errStatus = extractHttpStatus(error);
+        const errDetail = extractErrorDetail(error);
+        if (errStatus === 404 || /NOT_FOUND|is not found/i.test(errDetail)) {
+          modelNotFound = true;
+          break;
+        }
+
+        if (attempt < MAX_RETRIES && isRetryableError(error)) {
+          const backoffMs = 1000 * 2 ** attempt + Math.floor(Math.random() * 250);
+          await sleep(backoffMs);
+          continue;
+        }
+
+        break;
       }
+    }
 
-      if (attempt < MAX_RETRIES && isRetryableError(error)) {
-        const backoffMs = 1000 * 2 ** attempt + Math.floor(Math.random() * 250);
-        await sleep(backoffMs);
-        continue;
-      }
-
+    if (!modelNotFound) {
       break;
     }
   }
 
   const status = extractHttpStatus(lastError);
   const detail = extractErrorDetail(lastError);
-  console.error('[api/convert] failed', { status, model, detail });
+  console.error('[api/convert] failed', { status, model: lastModel, detail });
 
   if (status === 429) {
     return jsonResponse(
@@ -331,7 +353,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return jsonResponse(
       {
         error: 'MODEL_NOT_FOUND',
-        message: `모델(${model})을 찾을 수 없습니다(404). GEMINI_MODEL 환경변수를 확인해 주세요.`,
+        message: `모델(${lastModel})을 찾을 수 없습니다(404). GEMINI_MODEL 환경변수를 확인해 주세요.`,
       },
       404,
     );
