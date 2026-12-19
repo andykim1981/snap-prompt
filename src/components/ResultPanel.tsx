@@ -1,11 +1,14 @@
-import { AlertCircle, Check, Loader2, RotateCw } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, Loader2, RotateCw } from 'lucide-react';
 import type { FallbackTraceItem } from '@/types';
 
 interface ResultPanelProps {
   result: string;
   modelUsed: string | null;
+  truncated: boolean;
   durationMs: number | null;
   totalDurationMs: number | null;
+  outputTokens: number | null;
+  thoughtsTokens: number | null;
   fallbacks: FallbackTraceItem[];
   autoCopied: boolean | null;
   isConverting: boolean;
@@ -21,8 +24,11 @@ function formatSeconds(ms: number): string {
 export function ResultPanel({
   result,
   modelUsed,
+  truncated,
   durationMs,
   totalDurationMs,
+  outputTokens,
+  thoughtsTokens,
   fallbacks,
   autoCopied,
   isConverting,
@@ -39,7 +45,7 @@ export function ResultPanel({
       >
         <div className="flex items-center gap-2.5 text-[14px] font-medium text-text-primary">
           <Loader2 size={18} strokeWidth={1.5} className="animate-spin text-accent" />
-          <span>프롬프트로 변환 중...</span>
+          <span>원문 전사 중...</span>
         </div>
         <div className="mt-4 space-y-2.5" aria-hidden="true">
           <div className="h-3.5 w-2/5 rounded bg-bg-elevated" />
@@ -81,18 +87,22 @@ export function ResultPanel({
     return (
       <section className="rounded-2xl border border-border-subtle bg-bg-surface p-4">
         <p className="text-[14px] leading-relaxed text-text-secondary">
-          화면, 문서, 표, 영수증, 코드, 사진 등 어떤 이미지든 올리면 보이는 사실만 5개 섹션의 중립 플레인 텍스트 프롬프트로 정리합니다.
+          코드, 터미널, 오류 로그, 문서, 표, 설정 화면을 올리면 요약·생략 없이 보이는 글자를 100% 그대로 전사합니다.
         </p>
       </section>
     );
   }
 
-  const charsPerSec =
-    durationMs && durationMs > 0 ? Math.round(result.length / (durationMs / 1000)) : null;
+  const seconds = durationMs && durationMs > 0 ? durationMs / 1000 : null;
+  const charsPerSec = seconds ? Math.round(result.length / seconds) : null;
+  const totalGenTokens =
+    outputTokens !== null ? outputTokens + (thoughtsTokens ?? 0) : null;
+  const tokensPerSec =
+    seconds && totalGenTokens !== null ? Math.round(totalGenTokens / seconds) : null;
 
   return (
     <section
-      aria-label="변환 결과"
+      aria-label="전사 결과"
       className="rounded-2xl border border-border-subtle bg-bg-surface"
     >
       <div className="border-b border-border-subtle px-4 py-2.5">
@@ -106,7 +116,7 @@ export function ResultPanel({
             ) : autoCopied === false ? (
               <span className="text-accent">하단 [결과 복사] 버튼으로 바로 복사하세요</span>
             ) : (
-              <span className="text-text-secondary">변환 완료</span>
+              <span className="text-text-secondary">전사 완료</span>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-text-muted tabular-nums">
@@ -116,6 +126,15 @@ export function ResultPanel({
             {charsPerSec !== null && <span>{charsPerSec.toLocaleString('ko-KR')}자/초</span>}
           </div>
         </div>
+
+        {(outputTokens !== null || thoughtsTokens !== null) && (
+          <p className="mt-1 font-mono text-[11px] leading-snug text-text-muted tabular-nums">
+            토큰: 출력 {(outputTokens ?? 0).toLocaleString('ko-KR')}
+            {thoughtsTokens !== null ? ` · 추론 ${thoughtsTokens.toLocaleString('ko-KR')}` : ''}
+            {tokensPerSec !== null ? ` · ${tokensPerSec.toLocaleString('ko-KR')} tok/s` : ''}
+          </p>
+        )}
+
         {fallbacks.length > 0 && (
           <p className="mt-1 font-mono text-[11px] leading-snug text-text-muted tabular-nums">
             폴백:{' '}
@@ -130,6 +149,18 @@ export function ResultPanel({
           </p>
         )}
       </div>
+
+      {truncated && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 border-b border-danger/35 bg-danger/10 px-4 py-2.5 text-[13px] font-medium text-danger"
+        >
+          <AlertTriangle size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+          <span>
+            출력이 최대 토큰 한도(8,192)에 도달해 뒷부분이 잘렸습니다. 화면을 나눠서 다시 찍어 주세요.
+          </span>
+        </div>
+      )}
 
       <pre className="max-h-[48dvh] overflow-y-auto whitespace-pre-wrap break-words px-4 py-3.5 font-sans text-[14px] leading-[1.65] text-text-primary select-text">
         {result}

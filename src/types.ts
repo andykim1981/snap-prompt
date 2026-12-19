@@ -18,8 +18,11 @@ export interface FallbackTraceItem {
 export interface ConvertSuccessResponse {
   text: string;
   model: string;
+  truncated?: boolean;
   durationMs?: number;
   totalDurationMs?: number;
+  outputTokens?: number | null;
+  thoughtsTokens?: number | null;
   fallbacks?: FallbackTraceItem[];
 }
 

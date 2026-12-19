@@ -19,37 +19,41 @@ interface ConvertRequestBody {
 interface ModelCandidate {
   model: string;
   thinkingLevel?: ThinkingLevel;
+  timeoutMs: number;
+}
+
+interface GenerateOutput {
+  text: string;
+  truncated: boolean;
+  outputTokens: number | null;
+  thoughtsTokens: number | null;
 }
 
 const DEFAULT_MODEL_CHAIN: readonly ModelCandidate[] = [
-  { model: 'gemini-helium', thinkingLevel: ThinkingLevel.MINIMAL },
-  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-  { model: 'gemini-3.8-flash', thinkingLevel: ThinkingLevel.LOW },
-  { model: 'gemini-3.6-flash', thinkingLevel: ThinkingLevel.LOW },
-  { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MEDIUM },
+  { model: 'gemini-helium', thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 25_000 },
+  { model: 'gemini-3.8-flash', thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 35_000 },
+  { model: 'gemini-3.6-flash', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 45_000 },
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MEDIUM, timeoutMs: 60_000 },
 ];
-const REQUEST_TIMEOUT_MS = 60_000;
-const MAX_RETRIES = 2;
+
+const FALLBACK_FINAL_RETRIES = 2;
+const MAX_OUTPUT_TOKENS = 8192;
 const MAX_IMAGES = 10;
-const MAX_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB per resized image safety cap
+const MAX_BASE64_LENGTH = 10 * 1024 * 1024; // ~7.5MB per resized image safety cap
 
 const SYSTEM_INSTRUCTION = [
-  '당신은 업로드된 이미지(UI 화면, 문서, 표, 영수증, 사진, 코드, 터미널, 설정창, 다중 스크롤 캡처 등)를 채팅창에 이미지를 쌓지 않고도 그대로 전달할 수 있는 중립적 플레인 텍스트 프롬프트로 정리하는 변환기입니다.',
-  '여러 장의 이미지에 겹치는 영역이 있으면 중복을 제거해 하나의 연속된 문맥으로 통합하십시오.',
-  '주관적 해석, 평가, 조언, 추측, 인사말, 서론, 맺음말, 마크다운 코드펜스(```)를 절대 출력하지 말고 아래 5개 섹션 제목과 본문만 플레인 텍스트로 출력하십시오.',
+  '당신은 원격지에서 복사·붙여넣기가 불가능한 화면(코드, 터미널, 오류 로그, 설정창, 문서, 표, UI)을 사진으로 받아 한 글자도 누락 없이 그대로 옮겨 적는 고정밀 전수 전사(Verbatim OCR) 변환기입니다.',
   '',
-  '[화면 요약]',
-  '[환경 및 주변 단서]',
-  '[화면 원문 / 구성]',
-  '[핵심 관찰 포인트]',
-  '[요청 사항]',
+  '절대 준수 규칙 (생략·요약 금지):',
+  '1. 요약, 발췌, 해설, 평가, 조언, 인사말, 맺음말, 마크다운 코드펜스(```)를 절대 출력하지 마십시오.',
+  '2. "...", "등", "일부", "주요 항목", "이하 생략", "생략됨" 같은 축약 표현을 절대 사용하지 마십시오.',
+  '3. 이미지에 보이는 모든 텍스트, 코드, 들여쓰기, 공백 구조, 기호, 줄번호, 경로, 파일명, 영숫자 ID, 해시, IP, 포트, 오류 문구, 표의 모든 행과 열을 위에서 아래로 한 줄도 빠짐없이 보이는 그대로 전사하십시오.',
+  '4. 여러 장의 이미지가 연속 스크롤 캡처인 경우 겹치는 경계 줄만 1회로 자연스럽게 잇고, 겹치지 않는 내용은 단 한 줄도 누락하지 마십시오.',
+  '5. 절대 추측하거나 오타를 임의로 보정하지 마십시오. 흐리거나 가려져 확신할 수 없는 글자만 [판독 불가], 화면 밖으로 잘린 부분만 [화면 잘림]으로 표기하십시오.',
   '',
-  '엄격한 중립 전사 규칙:',
-  '- 화면에 보이는 사실만 객관적으로 정리하십시오. 보이지 않는 맥락이나 원인을 추측하거나 보정하지 마십시오.',
-  '- 고유명사, 숫자, 금액, 날짜, 경로, 파일명, 영숫자 ID, 해시, IP, 포트, 코드·오류 문구는 보이는 그대로 전사하십시오.',
-  '- 흐리거나 가려져 읽을 수 없는 부분은 [판독 불가], 화면 밖으로 잘린 부분은 [화면 잘림]으로 표기하십시오.',
-  '- [핵심 관찰 포인트]에는 평가나 해결책 대신 화면에서 객관적으로 눈에 띄는 상태, 강조 표시, 경고·오류 문구, 수치 변화, 항목 구성만 사실 위주로 정리하십시오.',
-  '- [요청 사항]에는 사용자가 추가 요청을 제공한 경우 그대로 반영하고, 제공하지 않은 경우 이 텍스트를 이어받는 AI가 바로 작업할 수 있도록 중립적인 확인 요청 1줄만 적으십시오.',
+  '출력 형식 (플레인 텍스트):',
+  '- 기본: [원문 전사] 제목 아래에 화면 원문을 100% 그대로 출력하십시오.',
+  '- 사용자가 추가 요청을 입력한 경우에만 맨 아래에 빈 줄 후 [요청 사항] 섹션을 추가해 추가 요청을 그대로 적으십시오.',
 ].join('\n');
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
@@ -124,51 +128,6 @@ function stripWrappingCodeFence(text: string): string {
   return match ? match[1].trim() : trimmed;
 }
 
-async function generateWithTimeout(
-  ai: GoogleGenAI,
-  model: string,
-  parts: Part[],
-  systemInstruction: string,
-  thinkingLevel?: ThinkingLevel,
-): Promise<string> {
-  const controller = new AbortController();
-  let timerId: ReturnType<typeof setTimeout> | undefined;
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timerId = setTimeout(() => {
-      controller.abort();
-      reject(new Error('REQUEST_TIMEOUT'));
-    }, REQUEST_TIMEOUT_MS);
-  });
-
-  try {
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model,
-        contents: [{ role: 'user', parts }],
-        config: {
-          systemInstruction,
-          temperature: 0.1,
-          maxOutputTokens: 4096,
-          ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
-          abortSignal: controller.signal,
-        },
-      }),
-      timeoutPromise,
-    ]);
-
-    const rawText = response.text?.trim() ?? '';
-    if (!rawText) {
-      throw new Error('EMPTY_RESPONSE');
-    }
-    return stripWrappingCodeFence(rawText);
-  } finally {
-    if (timerId !== undefined) {
-      clearTimeout(timerId);
-    }
-  }
-}
-
 function sanitizeSecret(raw?: string): string {
   const trimmed = raw?.trim() ?? '';
   if (
@@ -187,9 +146,63 @@ function extractErrorDetail(error: unknown): string {
       : typeof error === 'string'
         ? error
         : '';
-  // Redact any accidental API key fragment
   const redacted = raw.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]');
   return redacted.replace(/\s+/g, ' ').trim().slice(0, 180);
+}
+
+async function generateWithTimeout(
+  ai: GoogleGenAI,
+  model: string,
+  parts: Part[],
+  systemInstruction: string,
+  timeoutMs: number,
+  thinkingLevel?: ThinkingLevel,
+): Promise<GenerateOutput> {
+  const controller = new AbortController();
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timerId = setTimeout(() => {
+      controller.abort();
+      reject(new Error('REQUEST_TIMEOUT'));
+    }, timeoutMs);
+  });
+
+  try {
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts }],
+        config: {
+          systemInstruction,
+          temperature: 0,
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
+          ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
+          abortSignal: controller.signal,
+        },
+      }),
+      timeoutPromise,
+    ]);
+
+    const rawText = response.text?.trim() ?? '';
+    if (!rawText) {
+      throw new Error('EMPTY_RESPONSE');
+    }
+
+    const finishReason = response.candidates?.[0]?.finishReason;
+    const usage = response.usageMetadata;
+
+    return {
+      text: stripWrappingCodeFence(rawText),
+      truncated: finishReason === 'MAX_TOKENS',
+      outputTokens: typeof usage?.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : null,
+      thoughtsTokens: typeof usage?.thoughtsTokenCount === 'number' ? usage.thoughtsTokenCount : null,
+    };
+  } finally {
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+    }
+  }
 }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
@@ -232,8 +245,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const userInstruction =
     images.length > 1
-      ? `첨부된 이미지 ${images.length}장을 순서대로 분석하고 중복 영역을 통합해 지정된 섹션 형식으로만 출력하십시오.`
-      : '첨부된 이미지를 분석해 지정된 섹션 형식으로만 출력하십시오.';
+      ? `첨부된 이미지 ${images.length}장의 모든 글자·코드·표·로그를 한 줄도 생략하거나 요약하지 말고 100% 그대로 전사하십시오.`
+      : '첨부된 이미지의 모든 글자·코드·표·로그를 한 줄도 생략하거나 요약하지 말고 100% 그대로 전사하십시오.';
 
   const parts: Part[] = [
     ...images.map<Part>((image) => ({
@@ -256,11 +269,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           model: configuredModel,
           thinkingLevel: /^gemini-3\.5-flash-lite/i.test(configuredModel)
             ? ThinkingLevel.MEDIUM
-            : /^gemini-(helium|3\.1)/i.test(configuredModel)
+            : /^gemini-(helium|3\.8|3\.1)/i.test(configuredModel)
               ? ThinkingLevel.MINIMAL
               : /^gemini-(4|3)/i.test(configuredModel)
                 ? ThinkingLevel.LOW
                 : undefined,
+          timeoutMs: 60_000,
         },
       ]
     : [...DEFAULT_MODEL_CHAIN];
@@ -272,9 +286,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const requestStartedAt = Date.now();
 
   for (let idx = 0; idx < candidateModels.length; idx += 1) {
-    const { model, thinkingLevel } = candidateModels[idx];
+    const { model, thinkingLevel, timeoutMs } = candidateModels[idx];
     const hasNextFallback = idx < candidateModels.length - 1;
-    const retriesForModel = hasNextFallback ? 1 : MAX_RETRIES;
+    // Do not waste time retrying 503/429 on earlier models when faster fallback models exist
+    const retriesForModel = hasNextFallback ? 0 : FALLBACK_FINAL_RETRIES;
     lastModel = model;
     let shouldTryNextModel = false;
     let skipReason = 'error';
@@ -283,19 +298,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     for (let attempt = 0; attempt <= retriesForModel; attempt += 1) {
       const attemptStartedAt = Date.now();
       try {
-        const text = await generateWithTimeout(
+        const output = await generateWithTimeout(
           ai,
           model,
           parts,
           SYSTEM_INSTRUCTION,
+          timeoutMs,
           thinkingLevel,
         );
         const now = Date.now();
         return jsonResponse({
-          text,
+          text: output.text,
           model,
+          truncated: output.truncated,
           durationMs: Math.max(1, now - attemptStartedAt),
           totalDurationMs: Math.max(1, now - requestStartedAt),
+          outputTokens: output.outputTokens,
+          thoughtsTokens: output.thoughtsTokens,
           fallbacks,
         });
       } catch (error) {
@@ -308,7 +327,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             break;
           }
           return jsonResponse(
-            { error: 'TIMEOUT', message: '변환 시간이 60초를 초과했습니다. 잠시 후 다시 시도해 주세요.' },
+            {
+              error: 'TIMEOUT',
+              message: `변환 시간이 ${Math.round(timeoutMs / 1000)}초를 초과했습니다. 사진을 나눠서 다시 시도해 주세요.`,
+            },
             504,
           );
         }

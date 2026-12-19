@@ -1,6 +1,8 @@
 import type { PreparedImage } from '@/types';
 
 const MAX_LONG_EDGE = 1920;
+const TALL_MIN_WIDTH = 1280;
+const TALL_MAX_LONG_EDGE = 3840;
 const JPEG_QUALITY = 0.9;
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
@@ -27,7 +29,15 @@ async function compressSingleImage(file: File): Promise<PreparedImage> {
     const srcH = img.naturalHeight || img.height;
 
     const longEdge = Math.max(srcW, srcH);
-    const scale = longEdge > MAX_LONG_EDGE ? MAX_LONG_EDGE / longEdge : 1;
+    const isTallScroll = srcH > srcW * 2.2;
+    let scale = longEdge > MAX_LONG_EDGE ? MAX_LONG_EDGE / longEdge : 1;
+
+    if (isTallScroll && srcW * scale < TALL_MIN_WIDTH) {
+      const widthScale = Math.min(1, TALL_MIN_WIDTH / srcW);
+      const heightCapScale = Math.min(1, TALL_MAX_LONG_EDGE / srcH);
+      scale = Math.min(widthScale, heightCapScale);
+    }
+
     const targetW = Math.max(1, Math.round(srcW * scale));
     const targetH = Math.max(1, Math.round(srcH * scale));
 

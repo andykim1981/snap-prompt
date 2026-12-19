@@ -31,8 +31,11 @@ export function App() {
   const [extraPrompt, setExtraPrompt] = useState<string>('');
   const [result, setResult] = useState<string>('');
   const [modelUsed, setModelUsed] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState<boolean>(false);
   const [durationMs, setDurationMs] = useState<number | null>(null);
   const [totalDurationMs, setTotalDurationMs] = useState<number | null>(null);
+  const [outputTokens, setOutputTokens] = useState<number | null>(null);
+  const [thoughtsTokens, setThoughtsTokens] = useState<number | null>(null);
   const [fallbacks, setFallbacks] = useState<FallbackTraceItem[]>([]);
   const [autoCopied, setAutoCopied] = useState<boolean | null>(null);
   const [justCopied, setJustCopied] = useState<boolean>(false);
@@ -104,8 +107,11 @@ export function App() {
 
         setResult(response.text);
         setModelUsed(response.model);
+        setTruncated(Boolean(response.truncated));
         setDurationMs(response.durationMs ?? null);
         setTotalDurationMs(response.totalDurationMs ?? null);
+        setOutputTokens(response.outputTokens ?? null);
+        setThoughtsTokens(response.thoughtsTokens ?? null);
         setFallbacks(response.fallbacks ?? []);
 
         const copied = await clipboardService.writeText(response.text, false);
@@ -181,8 +187,11 @@ export function App() {
 
         setImages(nextImages);
         setResult('');
+        setTruncated(false);
         setDurationMs(null);
         setTotalDurationMs(null);
+        setOutputTokens(null);
+        setThoughtsTokens(null);
         setFallbacks([]);
         setAutoCopied(null);
         setJustCopied(false);
@@ -307,8 +316,11 @@ export function App() {
     setExtraPrompt('');
     setResult('');
     setModelUsed(null);
+    setTruncated(false);
     setDurationMs(null);
     setTotalDurationMs(null);
+    setOutputTokens(null);
+    setThoughtsTokens(null);
     setFallbacks([]);
     setAutoCopied(null);
     setJustCopied(false);
@@ -373,8 +385,11 @@ export function App() {
         <ResultPanel
           result={result}
           modelUsed={modelUsed}
+          truncated={truncated}
           durationMs={durationMs}
           totalDurationMs={totalDurationMs}
+          outputTokens={outputTokens}
+          thoughtsTokens={thoughtsTokens}
           fallbacks={fallbacks}
           autoCopied={autoCopied}
           isConverting={isConverting}
