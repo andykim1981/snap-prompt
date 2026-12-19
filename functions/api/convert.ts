@@ -31,8 +31,8 @@ interface GenerateOutput {
 
 const DEFAULT_MODEL_CHAIN: readonly ModelCandidate[] = [
   { model: 'gemini-helium', thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 25_000 },
-  { model: 'gemini-3.8-flash', thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 35_000 },
-  { model: 'gemini-3.6-flash', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 45_000 },
+  { model: 'gemini-3.8-flash', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 30_000 },
+  { model: 'gemini-3.6-flash', thinkingLevel: ThinkingLevel.LOW, timeoutMs: 30_000 },
   { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MEDIUM, timeoutMs: 60_000 },
 ];
 
@@ -269,7 +269,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           model: configuredModel,
           thinkingLevel: /^gemini-3\.5-flash-lite/i.test(configuredModel)
             ? ThinkingLevel.MEDIUM
-            : /^gemini-(helium|3\.8|3\.1)/i.test(configuredModel)
+            : /^gemini-(helium|3\.1)/i.test(configuredModel)
               ? ThinkingLevel.MINIMAL
               : /^gemini-(4|3)/i.test(configuredModel)
                 ? ThinkingLevel.LOW
