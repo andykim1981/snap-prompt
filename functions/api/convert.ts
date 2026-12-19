@@ -26,7 +26,7 @@ const DEFAULT_MODEL_CHAIN: readonly ModelCandidate[] = [
   { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MINIMAL },
   { model: 'gemini-3.8-flash', thinkingLevel: ThinkingLevel.LOW },
   { model: 'gemini-3.6-flash', thinkingLevel: ThinkingLevel.LOW },
-  { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MEDIUM },
 ];
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_RETRIES = 2;
@@ -254,11 +254,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ? [
         {
           model: configuredModel,
-          thinkingLevel: /^gemini-(helium|4|3\.5|3\.1)/i.test(configuredModel)
-            ? ThinkingLevel.MINIMAL
-            : /^gemini-3/i.test(configuredModel)
-              ? ThinkingLevel.LOW
-              : undefined,
+          thinkingLevel: /^gemini-3\.5-flash-lite/i.test(configuredModel)
+            ? ThinkingLevel.MEDIUM
+            : /^gemini-(helium|4|3\.1)/i.test(configuredModel)
+              ? ThinkingLevel.MINIMAL
+              : /^gemini-3/i.test(configuredModel)
+                ? ThinkingLevel.LOW
+                : undefined,
         },
       ]
     : [...DEFAULT_MODEL_CHAIN];
