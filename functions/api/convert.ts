@@ -23,7 +23,7 @@ interface ModelCandidate {
 
 const DEFAULT_MODEL_CHAIN: readonly ModelCandidate[] = [
   { model: 'gemini-helium', thinkingLevel: ThinkingLevel.MINIMAL },
-  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MINIMAL },
+  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
   { model: 'gemini-3.8-flash', thinkingLevel: ThinkingLevel.LOW },
   { model: 'gemini-3.6-flash', thinkingLevel: ThinkingLevel.LOW },
   { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MEDIUM },
@@ -256,9 +256,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           model: configuredModel,
           thinkingLevel: /^gemini-3\.5-flash-lite/i.test(configuredModel)
             ? ThinkingLevel.MEDIUM
-            : /^gemini-(helium|4|3\.1)/i.test(configuredModel)
+            : /^gemini-(helium|3\.1)/i.test(configuredModel)
               ? ThinkingLevel.MINIMAL
-              : /^gemini-3/i.test(configuredModel)
+              : /^gemini-(4|3)/i.test(configuredModel)
                 ? ThinkingLevel.LOW
                 : undefined,
         },
@@ -268,6 +268,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   let lastError: unknown = null;
   let lastModel: string = candidateModels[0].model;
+  const fallbacks: Array<{ model: string; reason: string }> = [];
 
   for (let idx = 0; idx < candidateModels.length; idx += 1) {
     const { model, thinkingLevel } = candidateModels[idx];
@@ -275,6 +276,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const retriesForModel = hasNextFallback ? 1 : MAX_RETRIES;
     lastModel = model;
     let shouldTryNextModel = false;
+    let skipReason = 'error';
 
     for (let attempt = 0; attempt <= retriesForModel; attempt += 1) {
       try {
@@ -285,13 +287,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           SYSTEM_INSTRUCTION,
           thinkingLevel,
         );
-        return jsonResponse({ text, model });
+        return jsonResponse({ text, model, fallbacks });
       } catch (error) {
         lastError = error;
 
         if (error instanceof Error && error.message === 'REQUEST_TIMEOUT') {
           if (hasNextFallback) {
             shouldTryNextModel = true;
+            skipReason = 'timeout';
             break;
           }
           return jsonResponse(
@@ -304,10 +307,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         const errDetail = extractErrorDetail(error);
         if (errStatus === 404 || /NOT_FOUND|is not found/i.test(errDetail)) {
           shouldTryNextModel = true;
+          skipReason = '404';
           break;
         }
         if (errStatus === 400 && /thinking/i.test(errDetail) && hasNextFallback) {
           shouldTryNextModel = true;
+          skipReason = '400-thinking';
           break;
         }
 
@@ -319,6 +324,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           }
           if (hasNextFallback) {
             shouldTryNextModel = true;
+            skipReason = String(errStatus ?? 'retry-exhausted');
             break;
           }
         }
@@ -330,6 +336,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!shouldTryNextModel) {
       break;
     }
+    fallbacks.push({ model, reason: skipReason });
   }
 
   const status = extractHttpStatus(lastError);

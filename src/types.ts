@@ -9,9 +9,15 @@ export interface PreparedImage {
   sizeBytes: number;
 }
 
+export interface FallbackTraceItem {
+  model: string;
+  reason: string;
+}
+
 export interface ConvertSuccessResponse {
   text: string;
   model: string;
+  fallbacks?: FallbackTraceItem[];
 }
 
 export interface ConvertErrorResponse {

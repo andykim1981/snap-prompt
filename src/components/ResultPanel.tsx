@@ -1,8 +1,10 @@
 import { AlertCircle, Check, Loader2, RotateCw } from 'lucide-react';
+import type { FallbackTraceItem } from '@/types';
 
 interface ResultPanelProps {
   result: string;
   modelUsed: string | null;
+  fallbacks: FallbackTraceItem[];
   autoCopied: boolean | null;
   isConverting: boolean;
   errorMessage: string | null;
@@ -13,6 +15,7 @@ interface ResultPanelProps {
 export function ResultPanel({
   result,
   modelUsed,
+  fallbacks,
   autoCopied,
   isConverting,
   errorMessage,
@@ -81,23 +84,30 @@ export function ResultPanel({
       aria-label="변환 결과"
       className="rounded-2xl border border-border-subtle bg-bg-surface"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-2.5">
-        <div className="flex items-center gap-2 text-[13px] font-medium">
-          {autoCopied === true ? (
-            <span className="inline-flex items-center gap-1 text-success">
-              <Check size={15} strokeWidth={1.75} />
-              <span>클립보드 자동 복사 완료</span>
-            </span>
-          ) : autoCopied === false ? (
-            <span className="text-accent">하단 [결과 복사] 버튼으로 바로 복사하세요</span>
-          ) : (
-            <span className="text-text-secondary">변환 완료</span>
-          )}
+      <div className="border-b border-border-subtle px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[13px] font-medium">
+            {autoCopied === true ? (
+              <span className="inline-flex items-center gap-1 text-success">
+                <Check size={15} strokeWidth={1.75} />
+                <span>클립보드 자동 복사 완료</span>
+              </span>
+            ) : autoCopied === false ? (
+              <span className="text-accent">하단 [결과 복사] 버튼으로 바로 복사하세요</span>
+            ) : (
+              <span className="text-text-secondary">변환 완료</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-[12px] text-text-muted tabular-nums">
+            {modelUsed && <span className="font-mono">{modelUsed}</span>}
+            <span>{result.length.toLocaleString('ko-KR')}자</span>
+          </div>
         </div>
-        <div className="flex items-center gap-2 text-[12px] text-text-muted tabular-nums">
-          {modelUsed && <span className="font-mono">{modelUsed}</span>}
-          <span>{result.length.toLocaleString('ko-KR')}자</span>
-        </div>
+        {fallbacks.length > 0 && (
+          <p className="mt-1 font-mono text-[11px] leading-snug text-text-muted">
+            폴백: {fallbacks.map((item) => `${item.model}(${item.reason})`).join(' → ')}
+          </p>
+        )}
       </div>
 
       <pre className="max-h-[48dvh] overflow-y-auto whitespace-pre-wrap break-words px-4 py-3.5 font-sans text-[14px] leading-[1.65] text-text-primary select-text">

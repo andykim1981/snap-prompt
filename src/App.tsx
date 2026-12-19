@@ -15,7 +15,7 @@ import {
   shareTargetService,
   storageService,
 } from '@/services';
-import type { PreparedImage, ToastMessage, ToastTone } from '@/types';
+import type { FallbackTraceItem, PreparedImage, ToastMessage, ToastTone } from '@/types';
 
 function loadInitialAutoConvert(): boolean {
   const saved = storageService.get(storageService.KEYS.AUTO_CONVERT);
@@ -31,6 +31,7 @@ export function App() {
   const [extraPrompt, setExtraPrompt] = useState<string>('');
   const [result, setResult] = useState<string>('');
   const [modelUsed, setModelUsed] = useState<string | null>(null);
+  const [fallbacks, setFallbacks] = useState<FallbackTraceItem[]>([]);
   const [autoCopied, setAutoCopied] = useState<boolean | null>(null);
   const [justCopied, setJustCopied] = useState<boolean>(false);
 
@@ -101,6 +102,7 @@ export function App() {
 
         setResult(response.text);
         setModelUsed(response.model);
+        setFallbacks(response.fallbacks ?? []);
 
         const copied = await clipboardService.writeText(response.text, false);
         setAutoCopied(copied);
@@ -175,6 +177,7 @@ export function App() {
 
         setImages(nextImages);
         setResult('');
+        setFallbacks([]);
         setAutoCopied(null);
         setJustCopied(false);
         hapticsService.tap();
@@ -298,6 +301,7 @@ export function App() {
     setExtraPrompt('');
     setResult('');
     setModelUsed(null);
+    setFallbacks([]);
     setAutoCopied(null);
     setJustCopied(false);
     setErrorMessage(null);
@@ -361,6 +365,7 @@ export function App() {
         <ResultPanel
           result={result}
           modelUsed={modelUsed}
+          fallbacks={fallbacks}
           autoCopied={autoCopied}
           isConverting={isConverting}
           errorMessage={errorMessage}
