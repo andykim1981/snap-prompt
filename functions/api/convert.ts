@@ -268,7 +268,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   let lastError: unknown = null;
   let lastModel: string = candidateModels[0].model;
-  const fallbacks: Array<{ model: string; reason: string }> = [];
+  const fallbacks: Array<{ model: string; reason: string; durationMs: number }> = [];
+  const requestStartedAt = Date.now();
 
   for (let idx = 0; idx < candidateModels.length; idx += 1) {
     const { model, thinkingLevel } = candidateModels[idx];
@@ -277,8 +278,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     lastModel = model;
     let shouldTryNextModel = false;
     let skipReason = 'error';
+    const modelStartedAt = Date.now();
 
     for (let attempt = 0; attempt <= retriesForModel; attempt += 1) {
+      const attemptStartedAt = Date.now();
       try {
         const text = await generateWithTimeout(
           ai,
@@ -287,7 +290,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           SYSTEM_INSTRUCTION,
           thinkingLevel,
         );
-        return jsonResponse({ text, model, fallbacks });
+        const now = Date.now();
+        return jsonResponse({
+          text,
+          model,
+          durationMs: Math.max(1, now - attemptStartedAt),
+          totalDurationMs: Math.max(1, now - requestStartedAt),
+          fallbacks,
+        });
       } catch (error) {
         lastError = error;
 
@@ -336,7 +346,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     if (!shouldTryNextModel) {
       break;
     }
-    fallbacks.push({ model, reason: skipReason });
+    fallbacks.push({
+      model,
+      reason: skipReason,
+      durationMs: Math.max(1, Date.now() - modelStartedAt),
+    });
   }
 
   const status = extractHttpStatus(lastError);

@@ -31,6 +31,8 @@ export function App() {
   const [extraPrompt, setExtraPrompt] = useState<string>('');
   const [result, setResult] = useState<string>('');
   const [modelUsed, setModelUsed] = useState<string | null>(null);
+  const [durationMs, setDurationMs] = useState<number | null>(null);
+  const [totalDurationMs, setTotalDurationMs] = useState<number | null>(null);
   const [fallbacks, setFallbacks] = useState<FallbackTraceItem[]>([]);
   const [autoCopied, setAutoCopied] = useState<boolean | null>(null);
   const [justCopied, setJustCopied] = useState<boolean>(false);
@@ -102,6 +104,8 @@ export function App() {
 
         setResult(response.text);
         setModelUsed(response.model);
+        setDurationMs(response.durationMs ?? null);
+        setTotalDurationMs(response.totalDurationMs ?? null);
         setFallbacks(response.fallbacks ?? []);
 
         const copied = await clipboardService.writeText(response.text, false);
@@ -177,6 +181,8 @@ export function App() {
 
         setImages(nextImages);
         setResult('');
+        setDurationMs(null);
+        setTotalDurationMs(null);
         setFallbacks([]);
         setAutoCopied(null);
         setJustCopied(false);
@@ -301,6 +307,8 @@ export function App() {
     setExtraPrompt('');
     setResult('');
     setModelUsed(null);
+    setDurationMs(null);
+    setTotalDurationMs(null);
     setFallbacks([]);
     setAutoCopied(null);
     setJustCopied(false);
@@ -365,6 +373,8 @@ export function App() {
         <ResultPanel
           result={result}
           modelUsed={modelUsed}
+          durationMs={durationMs}
+          totalDurationMs={totalDurationMs}
           fallbacks={fallbacks}
           autoCopied={autoCopied}
           isConverting={isConverting}

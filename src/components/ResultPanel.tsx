@@ -4,6 +4,8 @@ import type { FallbackTraceItem } from '@/types';
 interface ResultPanelProps {
   result: string;
   modelUsed: string | null;
+  durationMs: number | null;
+  totalDurationMs: number | null;
   fallbacks: FallbackTraceItem[];
   autoCopied: boolean | null;
   isConverting: boolean;
@@ -12,9 +14,15 @@ interface ResultPanelProps {
   onRetry: () => void;
 }
 
+function formatSeconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)}초`;
+}
+
 export function ResultPanel({
   result,
   modelUsed,
+  durationMs,
+  totalDurationMs,
   fallbacks,
   autoCopied,
   isConverting,
@@ -79,6 +87,9 @@ export function ResultPanel({
     );
   }
 
+  const charsPerSec =
+    durationMs && durationMs > 0 ? Math.round(result.length / (durationMs / 1000)) : null;
+
   return (
     <section
       aria-label="변환 결과"
@@ -98,14 +109,24 @@ export function ResultPanel({
               <span className="text-text-secondary">변환 완료</span>
             )}
           </div>
-          <div className="flex items-center gap-2 text-[12px] text-text-muted tabular-nums">
-            {modelUsed && <span className="font-mono">{modelUsed}</span>}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-text-muted tabular-nums">
+            {modelUsed && <span className="font-mono text-text-secondary">{modelUsed}</span>}
             <span>{result.length.toLocaleString('ko-KR')}자</span>
+            {durationMs !== null && <span>{formatSeconds(durationMs)}</span>}
+            {charsPerSec !== null && <span>{charsPerSec.toLocaleString('ko-KR')}자/초</span>}
           </div>
         </div>
         {fallbacks.length > 0 && (
-          <p className="mt-1 font-mono text-[11px] leading-snug text-text-muted">
-            폴백: {fallbacks.map((item) => `${item.model}(${item.reason})`).join(' → ')}
+          <p className="mt-1 font-mono text-[11px] leading-snug text-text-muted tabular-nums">
+            폴백:{' '}
+            {fallbacks
+              .map((item) =>
+                item.durationMs !== undefined
+                  ? `${item.model}(${item.reason}, ${formatSeconds(item.durationMs)})`
+                  : `${item.model}(${item.reason})`,
+              )
+              .join(' → ')}
+            {totalDurationMs !== null ? ` · 총 ${formatSeconds(totalDurationMs)}` : ''}
           </p>
         )}
       </div>

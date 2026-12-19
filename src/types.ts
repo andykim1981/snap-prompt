@@ -12,11 +12,14 @@ export interface PreparedImage {
 export interface FallbackTraceItem {
   model: string;
   reason: string;
+  durationMs?: number;
 }
 
 export interface ConvertSuccessResponse {
   text: string;
   model: string;
+  durationMs?: number;
+  totalDurationMs?: number;
   fallbacks?: FallbackTraceItem[];
 }
 
