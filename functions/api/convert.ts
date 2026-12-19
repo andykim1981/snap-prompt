@@ -17,9 +17,10 @@ interface ConvertRequestBody {
 }
 
 const DEFAULT_MODELS = [
-  'gemini-4-hydrogen',
+  'gemini-helium',
   'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
 ] as const;
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_RETRIES = 2;
@@ -133,7 +134,11 @@ async function generateWithTimeout(
     }, REQUEST_TIMEOUT_MS);
   });
 
-  const supportsThinkingLevel = /^gemini-(3|4)/i.test(model);
+  const thinkingLevel = /^gemini-(helium|3)/i.test(model)
+    ? ThinkingLevel.MINIMAL
+    : /^gemini-4/i.test(model)
+      ? ThinkingLevel.LOW
+      : undefined;
 
   try {
     const response = await Promise.race([
@@ -144,9 +149,7 @@ async function generateWithTimeout(
           systemInstruction,
           temperature: 0.1,
           maxOutputTokens: 4096,
-          ...(supportsThinkingLevel
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
+          ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
           abortSignal: controller.signal,
         },
       }),
