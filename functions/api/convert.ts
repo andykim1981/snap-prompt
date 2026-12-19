@@ -16,12 +16,18 @@ interface ConvertRequestBody {
   extraPrompt?: unknown;
 }
 
-const DEFAULT_MODELS = [
-  'gemini-helium',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-4-hydrogen',
-] as const;
+interface ModelCandidate {
+  model: string;
+  thinkingLevel?: ThinkingLevel;
+}
+
+const DEFAULT_MODEL_CHAIN: readonly ModelCandidate[] = [
+  { model: 'gemini-helium', thinkingLevel: ThinkingLevel.MINIMAL },
+  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MINIMAL },
+  { model: 'gemini-3.8-flash', thinkingLevel: ThinkingLevel.LOW },
+  { model: 'gemini-3.6-flash', thinkingLevel: ThinkingLevel.LOW },
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+];
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_RETRIES = 2;
 const MAX_IMAGES = 10;
@@ -123,6 +129,7 @@ async function generateWithTimeout(
   model: string,
   parts: Part[],
   systemInstruction: string,
+  thinkingLevel?: ThinkingLevel,
 ): Promise<string> {
   const controller = new AbortController();
   let timerId: ReturnType<typeof setTimeout> | undefined;
@@ -133,12 +140,6 @@ async function generateWithTimeout(
       reject(new Error('REQUEST_TIMEOUT'));
     }, REQUEST_TIMEOUT_MS);
   });
-
-  const thinkingLevel = /^gemini-(helium|3)/i.test(model)
-    ? ThinkingLevel.MINIMAL
-    : /^gemini-4/i.test(model)
-      ? ThinkingLevel.LOW
-      : undefined;
 
   try {
     const response = await Promise.race([
@@ -249,24 +250,48 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   ];
 
   const configuredModel = sanitizeSecret(context.env.GEMINI_MODEL);
-  const candidateModels = configuredModel ? [configuredModel] : [...DEFAULT_MODELS];
+  const candidateModels: ModelCandidate[] = configuredModel
+    ? [
+        {
+          model: configuredModel,
+          thinkingLevel: /^gemini-(helium|4|3\.5|3\.1)/i.test(configuredModel)
+            ? ThinkingLevel.MINIMAL
+            : /^gemini-3/i.test(configuredModel)
+              ? ThinkingLevel.LOW
+              : undefined,
+        },
+      ]
+    : [...DEFAULT_MODEL_CHAIN];
   const ai = new GoogleGenAI({ apiKey });
 
   let lastError: unknown = null;
-  let lastModel: string = candidateModels[0];
+  let lastModel: string = candidateModels[0].model;
 
-  for (const model of candidateModels) {
+  for (let idx = 0; idx < candidateModels.length; idx += 1) {
+    const { model, thinkingLevel } = candidateModels[idx];
+    const hasNextFallback = idx < candidateModels.length - 1;
+    const retriesForModel = hasNextFallback ? 1 : MAX_RETRIES;
     lastModel = model;
-    let modelNotFound = false;
+    let shouldTryNextModel = false;
 
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+    for (let attempt = 0; attempt <= retriesForModel; attempt += 1) {
       try {
-        const text = await generateWithTimeout(ai, model, parts, SYSTEM_INSTRUCTION);
+        const text = await generateWithTimeout(
+          ai,
+          model,
+          parts,
+          SYSTEM_INSTRUCTION,
+          thinkingLevel,
+        );
         return jsonResponse({ text, model });
       } catch (error) {
         lastError = error;
 
         if (error instanceof Error && error.message === 'REQUEST_TIMEOUT') {
+          if (hasNextFallback) {
+            shouldTryNextModel = true;
+            break;
+          }
           return jsonResponse(
             { error: 'TIMEOUT', message: '변환 시간이 60초를 초과했습니다. 잠시 후 다시 시도해 주세요.' },
             504,
@@ -276,21 +301,31 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         const errStatus = extractHttpStatus(error);
         const errDetail = extractErrorDetail(error);
         if (errStatus === 404 || /NOT_FOUND|is not found/i.test(errDetail)) {
-          modelNotFound = true;
+          shouldTryNextModel = true;
+          break;
+        }
+        if (errStatus === 400 && /thinking/i.test(errDetail) && hasNextFallback) {
+          shouldTryNextModel = true;
           break;
         }
 
-        if (attempt < MAX_RETRIES && isRetryableError(error)) {
-          const backoffMs = 1000 * 2 ** attempt + Math.floor(Math.random() * 250);
-          await sleep(backoffMs);
-          continue;
+        if (isRetryableError(error)) {
+          if (attempt < retriesForModel) {
+            const backoffMs = 1000 * 2 ** attempt + Math.floor(Math.random() * 250);
+            await sleep(backoffMs);
+            continue;
+          }
+          if (hasNextFallback) {
+            shouldTryNextModel = true;
+            break;
+          }
         }
 
         break;
       }
     }
 
-    if (!modelNotFound) {
+    if (!shouldTryNextModel) {
       break;
     }
   }
