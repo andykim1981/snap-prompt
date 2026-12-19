@@ -17,11 +17,11 @@ interface ConvertRequestBody {
 }
 
 const DEFAULT_MODELS = [
-  'gemini-3.5-flash-lite',
   'gemini-4-hydrogen',
-  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
 ] as const;
-const REQUEST_TIMEOUT_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_RETRIES = 2;
 const MAX_IMAGES = 10;
 const MAX_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB per resized image safety cap
@@ -143,9 +143,9 @@ async function generateWithTimeout(
         config: {
           systemInstruction,
           temperature: 0.1,
-          maxOutputTokens: 2048,
+          maxOutputTokens: 4096,
           ...(supportsThinkingLevel
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
             : {}),
           abortSignal: controller.signal,
         },
@@ -265,7 +265,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
         if (error instanceof Error && error.message === 'REQUEST_TIMEOUT') {
           return jsonResponse(
-            { error: 'TIMEOUT', message: '변환 시간이 30초를 초과했습니다. 잠시 후 다시 시도해 주세요.' },
+            { error: 'TIMEOUT', message: '변환 시간이 60초를 초과했습니다. 잠시 후 다시 시도해 주세요.' },
             504,
           );
         }
