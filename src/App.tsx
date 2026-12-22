@@ -5,6 +5,7 @@ import { HeaderBar } from '@/components/HeaderBar';
 import { ImageTray } from '@/components/ImageTray';
 import { PinSheet } from '@/components/PinSheet';
 import { ResultPanel } from '@/components/ResultPanel';
+import { RunLogDisclosure } from '@/components/RunLogDisclosure';
 import { ToastBanner } from '@/components/ToastBanner';
 import {
   clipboardService,
@@ -12,10 +13,12 @@ import {
   convertApiService,
   hapticsService,
   mediaService,
+  modelsConfigService,
+  runLogService,
   shareTargetService,
   storageService,
 } from '@/services';
-import type { FallbackTraceItem, PreparedImage, ToastMessage, ToastTone } from '@/types';
+import type { FallbackTraceItem, PreparedImage, RunLogEntry, ToastMessage, ToastTone } from '@/types';
 
 function loadInitialAutoConvert(): boolean {
   const saved = storageService.get(storageService.KEYS.AUTO_CONVERT);
@@ -32,11 +35,14 @@ export function App() {
   const [result, setResult] = useState<string>('');
   const [modelUsed, setModelUsed] = useState<string | null>(null);
   const [truncated, setTruncated] = useState<boolean>(false);
+  const [loopDetected, setLoopDetected] = useState<boolean>(false);
+  const [loopPattern, setLoopPattern] = useState<string | null>(null);
   const [durationMs, setDurationMs] = useState<number | null>(null);
   const [totalDurationMs, setTotalDurationMs] = useState<number | null>(null);
   const [outputTokens, setOutputTokens] = useState<number | null>(null);
   const [thoughtsTokens, setThoughtsTokens] = useState<number | null>(null);
   const [fallbacks, setFallbacks] = useState<FallbackTraceItem[]>([]);
+  const [runLogs, setRunLogs] = useState<RunLogEntry[]>(() => runLogService.list());
   const [autoCopied, setAutoCopied] = useState<boolean | null>(null);
   const [justCopied, setJustCopied] = useState<boolean>(false);
 
@@ -105,25 +111,60 @@ export function App() {
           signal: controller.signal,
         });
 
+        const isTruncated = Boolean(response.truncated);
+        const isLoop = Boolean(response.loopDetected);
+        const pattern = response.loopPattern ?? null;
+        const mergedFallbacks = response.fallbacks ?? [];
+
         setResult(response.text);
         setModelUsed(response.model);
-        setTruncated(Boolean(response.truncated));
+        setTruncated(isTruncated);
+        setLoopDetected(isLoop);
+        setLoopPattern(pattern);
         setDurationMs(response.durationMs ?? null);
         setTotalDurationMs(response.totalDurationMs ?? null);
         setOutputTokens(response.outputTokens ?? null);
         setThoughtsTokens(response.thoughtsTokens ?? null);
-        setFallbacks(response.fallbacks ?? []);
+        setFallbacks(mergedFallbacks);
 
-        const copied = await clipboardService.writeText(response.text, false);
-        setAutoCopied(copied);
+        setRunLogs(
+          runLogService.append({
+            status: isTruncated || isLoop ? 'warn' : 'ok',
+            imageCount: targetImages.length,
+            model: response.model,
+            chars: response.text.length,
+            durationMs: response.durationMs ?? null,
+            totalDurationMs: response.totalDurationMs ?? null,
+            outputTokens: response.outputTokens ?? null,
+            thoughtsTokens: response.thoughtsTokens ?? null,
+            truncated: isTruncated,
+            loopDetected: isLoop,
+            loopPattern: pattern,
+            fallbacks: mergedFallbacks,
+          }),
+        );
 
-        if (copied) {
-          flashCopiedState();
-          hapticsService.confirm();
-          showToast('변환 완료 · 클립보드에 복사됨', 'success');
+        if (isTruncated || isLoop) {
+          setAutoCopied(false);
+          hapticsService.error();
+          showToast(
+            isLoop
+              ? '반복 루프 감지 · 자동 복사가 차단되었습니다'
+              : '최대 토큰 도달(잘림) · 자동 복사가 차단되었습니다',
+            'error',
+          );
         } else {
-          hapticsService.tap();
-          showToast('변환 완료 · 하단 [결과 복사]를 탭하세요', 'default');
+          const copied = await clipboardService.writeText(response.text, false);
+          setAutoCopied(copied);
+
+          if (copied) {
+            flashCopiedState();
+            hapticsService.confirm();
+            showToast('변환 완료 · 클립보드에 복사됨', 'success');
+          } else {
+            hapticsService.tap();
+            showToast('변환 완료 · 하단 [결과 복사]를 탭하세요', 'default');
+          }
         }
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
@@ -132,7 +173,7 @@ export function App() {
 
         if (
           error instanceof ConvertApiError &&
-          (error.code === 'PIN_REQUIRED' || error.code === 'INVALID_PIN' || error.status === 401)
+          (error.code === 'PIN_REQUIRED' || error.code === 'INVALID_PIN')
         ) {
           pendingRetryRef.current = true;
           setPinReason(error.message);
@@ -146,6 +187,23 @@ export function App() {
             ? error.message
             : '변환 중 오류가 발생했습니다. 다시 시도해 주세요.';
         setErrorMessage(msg);
+        setRunLogs(
+          runLogService.append({
+            status: 'error',
+            imageCount: targetImages.length,
+            model: null,
+            chars: 0,
+            durationMs: null,
+            totalDurationMs: null,
+            outputTokens: null,
+            thoughtsTokens: null,
+            truncated: false,
+            loopDetected: false,
+            fallbacks: error instanceof ConvertApiError ? error.fallbacks : [],
+            errorCode: error instanceof ConvertApiError ? error.code : 'CLIENT_ERROR',
+            errorMessage: msg,
+          }),
+        );
         hapticsService.error();
         showToast(msg, 'error');
       } finally {
@@ -188,6 +246,8 @@ export function App() {
         setImages(nextImages);
         setResult('');
         setTruncated(false);
+        setLoopDetected(false);
+        setLoopPattern(null);
         setDurationMs(null);
         setTotalDurationMs(null);
         setOutputTokens(null);
@@ -235,6 +295,10 @@ export function App() {
       });
     }
   }, [handleAddFiles, showToast]);
+
+  useEffect(() => {
+    void modelsConfigService.warmup();
+  }, []);
 
   useEffect(() => {
     void checkSharedImages();
@@ -317,6 +381,8 @@ export function App() {
     setResult('');
     setModelUsed(null);
     setTruncated(false);
+    setLoopDetected(false);
+    setLoopPattern(null);
     setDurationMs(null);
     setTotalDurationMs(null);
     setOutputTokens(null);
@@ -353,6 +419,25 @@ export function App() {
     showToast('저장된 PIN을 삭제했습니다', 'default');
   };
 
+  const handleCopyLogs = async () => {
+    if (runLogs.length === 0) return;
+    const formatted = runLogService.formatForCopy(runLogs);
+    const copied = await clipboardService.writeText(formatted, true);
+    if (copied) {
+      hapticsService.confirm();
+      showToast('실행 로그가 복사되었습니다', 'success');
+    } else {
+      hapticsService.error();
+      showToast('로그 복사에 실패했습니다', 'error');
+    }
+  };
+
+  const handleClearLogs = () => {
+    setRunLogs(runLogService.clear());
+    hapticsService.tap();
+    showToast('실행 로그를 지웠습니다', 'default');
+  };
+
   return (
     <div className="flex min-h-dvh flex-col bg-bg-base text-text-primary">
       <HeaderBar
@@ -386,6 +471,8 @@ export function App() {
           result={result}
           modelUsed={modelUsed}
           truncated={truncated}
+          loopDetected={loopDetected}
+          loopPattern={loopPattern}
           durationMs={durationMs}
           totalDurationMs={totalDurationMs}
           outputTokens={outputTokens}
@@ -396,6 +483,12 @@ export function App() {
           errorMessage={errorMessage}
           hasImages={images.length > 0}
           onRetry={() => void runConvert()}
+        />
+
+        <RunLogDisclosure
+          logs={runLogs}
+          onCopyLogs={() => void handleCopyLogs()}
+          onClearLogs={handleClearLogs}
         />
       </main>
 

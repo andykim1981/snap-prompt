@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-22",
+  "deprecated": [],
+  "fallbackThinking": ["LOW", null],
+  "defaultOrder": [
+    {
+      "id": "gemini-helium",
+      "thinking": "MINIMAL",
+      "timeoutSec": 25,
+      "role": "최고 정밀도·최소 지연"
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "thinking": "LOW",
+      "timeoutSec": 35,
+      "role": "고속·고정밀 주력 Flash"
+    },
+    {
+      "id": "gemini-3.6-flash",
+      "thinking": "LOW",
+      "timeoutSec": 45,
+      "role": "여러 장·긴 텍스트 안정 완주"
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "thinking": "MEDIUM",
+      "timeoutSec": 60,
+      "role": "초고속·정확도 균형 보강"
+    }
+  ]
+}

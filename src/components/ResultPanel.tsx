@@ -5,6 +5,8 @@ interface ResultPanelProps {
   result: string;
   modelUsed: string | null;
   truncated: boolean;
+  loopDetected: boolean;
+  loopPattern: string | null;
   durationMs: number | null;
   totalDurationMs: number | null;
   outputTokens: number | null;
@@ -25,6 +27,8 @@ export function ResultPanel({
   result,
   modelUsed,
   truncated,
+  loopDetected,
+  loopPattern,
   durationMs,
   totalDurationMs,
   outputTokens,
@@ -150,6 +154,19 @@ export function ResultPanel({
         )}
       </div>
 
+      {loopDetected && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 border-b border-danger/35 bg-danger/10 px-4 py-2.5 text-[13px] font-medium text-danger"
+        >
+          <AlertTriangle size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+          <span>
+            반복 출력 루프가 감지되어 자동 중단하고 반복 구간을 제거했습니다(자동 복사 차단).
+            {loopPattern ? ` 감지 패턴: "${loopPattern}"` : ''} 내용을 확인하거나 확대 분할 촬영해 주세요.
+          </span>
+        </div>
+      )}
+
       {truncated && (
         <div
           role="alert"
@@ -157,7 +174,7 @@ export function ResultPanel({
         >
           <AlertTriangle size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
           <span>
-            출력이 최대 토큰 한도(8,192)에 도달해 뒷부분이 잘렸습니다. 화면을 나눠서 다시 찍어 주세요.
+            출력이 최대 토큰 한도(16,384)에 도달해 뒷부분이 잘렸습니다(자동 복사 차단). 화면을 나눠서 다시 찍어 주세요.
           </span>
         </div>
       )}
